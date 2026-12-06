@@ -1,0 +1,23 @@
+# User service: keeps the bot running and restarts it on crash / after reboot.
+# Install:
+#   mkdir -p ~/.config/systemd/user
+#   cp ~/disc/disc.service ~/.config/systemd/user/disc.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now disc
+#   loginctl enable-linger sreerohi   # so it survives logout (run once)
+# Logs:  journalctl --user -u disc -f
+
+[Unit]
+Description=Discord <-> Claude Code bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/home/sreerohi/disc
+EnvironmentFile=/home/sreerohi/disc/disc.env
+ExecStart=/usr/bin/python3 /home/sreerohi/disc/bot.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

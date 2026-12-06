@@ -1,0 +1,10 @@
+# secrets — never commit
+disc.env
+*.env
+!disc.env.example
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
