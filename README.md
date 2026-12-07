@@ -28,9 +28,16 @@ You (Discord)  ──►  Bot (on the SSH box)  ──►  Claude Agent SDK  ─
 
 ## Setup
 
+Use a virtual environment (required on Debian/Ubuntu with Python 3.11+, which
+blocks system-wide pip under PEP 668 — `externally-managed-environment`):
+
 ```bash
-pip install -r requirements.txt   # claude-agent-sdk, discord.py
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt   # claude-agent-sdk, discord.py
 ```
+
+If `python3 -m venv` fails, install it first: `sudo apt install python3-venv`.
+Everything below runs through `.venv/bin/python` — the `.venv/` folder is gitignored.
 
 ### 1. Invite the bot to your server
 
@@ -71,7 +78,7 @@ chmod 600 disc.env
 
 ```bash
 set -a; . ./disc.env; set +a
-python3 bot.py
+.venv/bin/python bot.py
 ```
 
 Wait for `Logged in as <bot> | cwd=... | perms=...`. The bot goes green in Discord;
@@ -90,6 +97,8 @@ loginctl enable-linger "$USER"            # keep running after logout (run once)
 
 > The provided `disc.service` hardcodes paths/user for `sreerohi`. Adjust
 > `WorkingDirectory`, `EnvironmentFile`, `ExecStart` if your paths differ.
+> If you installed into a venv, point `ExecStart` at it:
+> `ExecStart=/home/<user>/disc/.venv/bin/python /home/<user>/disc/bot.py`
 
 ### Everyday commands
 
