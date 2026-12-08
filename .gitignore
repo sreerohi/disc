@@ -3,6 +3,10 @@ disc.env
 *.env
 !disc.env.example
 
+# runtime state
+sessions.json
+sessions.json.tmp
+
 # python
 __pycache__/
 *.pyc

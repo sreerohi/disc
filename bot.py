@@ -1,4 +1,5 @@
 import os
+import json
 import asyncio
 
 import discord
@@ -19,9 +20,31 @@ MODEL = os.environ.get("CLAUDE_MODEL")  # optional override
 
 MAX_LEN = 1900  # safety margin under Discord's 2000-char limit
 
+SESSIONS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sessions.json")
+
 # One Claude session per channel, so each channel is an independent conversation.
-sessions = {}            # channel_id -> session_id
+sessions = {}            # channel_id (int) -> session_id
 locks = {}               # channel_id -> asyncio.Lock (serialize turns per channel)
+
+
+def load_sessions():
+    """Reload the channel->session map so context survives bot restarts."""
+    global sessions
+    try:
+        with open(SESSIONS_FILE) as f:
+            sessions = {int(k): v for k, v in json.load(f).items()}
+    except (FileNotFoundError, ValueError):
+        sessions = {}
+
+
+def save_sessions():
+    tmp = SESSIONS_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({str(k): v for k, v in sessions.items()}, f)
+    os.replace(tmp, SESSIONS_FILE)
+
+
+load_sessions()
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -71,6 +94,27 @@ async def on_ready():
 async def on_message(msg):
     if msg.author.bot or not msg.content:
         return
+
+    text = msg.content.strip()
+    if text == "!reset":
+        sessions.pop(msg.channel.id, None)
+        save_sessions()
+        await msg.channel.send("🧹 Session reset — the next message starts fresh.")
+        return
+    if text.startswith("!resume"):
+        parts = text.split(None, 1)
+        if len(parts) == 2 and parts[1].strip():
+            sid = parts[1].strip()
+            sessions[msg.channel.id] = sid
+            save_sessions()
+            await msg.channel.send(f"🔗 This channel now resumes session `{sid}`.")
+        else:
+            cur = sessions.get(msg.channel.id)
+            await msg.channel.send(
+                f"This channel's session: `{cur}`" if cur else "No session yet in this channel."
+            )
+        return
+
     async with lock_for(msg.channel.id):
         async with msg.channel.typing():
             await run_agent(msg)
@@ -101,6 +145,7 @@ async def run_agent(msg):
                         await reply.update(buf)
             elif isinstance(m, ResultMessage):
                 sessions[msg.channel.id] = m.session_id
+                save_sessions()
                 if not buf.strip():
                     buf = m.result or "(done)"
         await reply.update(buf, force=True)

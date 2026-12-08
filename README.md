@@ -13,7 +13,7 @@ You (Discord)  ──►  Bot (on the SSH box)  ──►  Claude Agent SDK  ─
 
 | File | Purpose |
 |---|---|
-| `bot.py` | The bridge — one Claude session per channel, streamed replies, tool-use indicators |
+| `bot.py` | The bridge — one Claude session per channel, streamed replies, tool-use indicators, persisted sessions |
 | `disc.env.example` | Env template; copy to `disc.env` and fill in |
 | `disc.service` | systemd **user** unit — auto-restart, survives logout |
 | `requirements.txt` | Python dependencies |
@@ -48,20 +48,24 @@ to your server. Bots don't host servers — the bot joins yours.
 
 ### 2. Create your env file
 
+Gateway/Anthropic auth lives in `~/.config/claude-code/env.sh` (a shell script that
+`export`s `ANTHROPIC_*`). The systemd unit **sources** it, so you don't duplicate the
+key here. `disc.env` only holds the Discord token + agent-behavior vars:
+
 ```bash
 cp disc.env.example disc.env
 chmod 600 disc.env
-# edit disc.env — fill in the real gateway key, DISCORD_BOT_TOKEN, CLAUDE_WORK_DIR
+# edit disc.env — DISCORD_BOT_TOKEN, CLAUDE_WORK_DIR, etc.
 ```
 
-`disc.env` holds secrets and is gitignored — never commit it.
+`disc.env` is gitignored — never commit it.
 
 ### Configuration (env vars)
 
 | Var | Meaning |
 |---|---|
-| `DISCORD_BOT_TOKEN` | Bot token from the Bot tab |
-| `ANTHROPIC_API_KEY` / `ANTHROPIC_BASE_URL` / `ANTHROPIC_CUSTOM_HEADERS` | Claude Code auth (inherited by the subprocess) |
+| `DISCORD_BOT_TOKEN` | Bot token from the Bot tab (in `disc.env`) |
+| `ANTHROPIC_*` | Claude Code auth — set in `~/.config/claude-code/env.sh`, not `disc.env` |
 | `CLAUDE_WORK_DIR` | Directory the agent reads/edits/runs commands in (default `~`) |
 | `CLAUDE_PERMISSION_MODE` | `bypassPermissions` (default; unattended) / `acceptEdits` |
 | `CLAUDE_ALLOWED_TOOLS` | Comma-separated allowlist, e.g. `Read,Grep,Glob` (empty = all) |
@@ -77,7 +81,8 @@ chmod 600 disc.env
 ### Smoke test (foreground) — do this first
 
 ```bash
-set -a; . ./disc.env; set +a
+source ~/.config/claude-code/env.sh      # gateway auth (ANTHROPIC_*)
+set -a; . ./disc.env; set +a             # discord token + agent vars
 .venv/bin/python bot.py
 ```
 
@@ -95,10 +100,10 @@ systemctl --user enable --now disc        # start now + on login
 loginctl enable-linger "$USER"            # keep running after logout (run once)
 ```
 
-> The provided `disc.service` hardcodes paths/user for `sreerohi`. Adjust
-> `WorkingDirectory`, `EnvironmentFile`, `ExecStart` if your paths differ.
-> If you installed into a venv, point `ExecStart` at it:
-> `ExecStart=/home/<user>/disc/.venv/bin/python /home/<user>/disc/bot.py`
+> The provided `disc.service` sources `~/.config/claude-code/env.sh` for gateway
+> auth and runs the **venv** python. It hardcodes paths/user for `sreerohi` — adjust
+> `WorkingDirectory`, `EnvironmentFile`, and the paths inside `ExecStart` if yours
+> differ.
 
 ### Everyday commands
 
@@ -108,6 +113,22 @@ journalctl --user -u disc -f        # live logs
 systemctl --user restart disc       # after editing bot.py or disc.env
 systemctl --user stop disc          # take it offline
 ```
+
+## Sessions & commands
+
+- **Auto-resume per channel.** Each channel's `session_id` is remembered and
+  replayed as `resume=` on the next message, so context carries across messages.
+  A different channel = a fresh session.
+- **Survives restarts.** The channel→session map is persisted to `sessions.json`
+  (gitignored) and reloaded on startup, so restarting the bot keeps context.
+
+Type these in any channel:
+
+| Command | Effect |
+|---|---|
+| `!reset` | Forget this channel's session; the next message starts fresh |
+| `!resume <session_id>` | Attach this channel to a specific past session |
+| `!resume` | Show this channel's current session id |
 
 ## Usage notes
 

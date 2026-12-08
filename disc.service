@@ -14,8 +14,10 @@ Wants=network-online.target
 
 [Service]
 WorkingDirectory=/home/sreerohi/disc
+# disc.env holds the Discord token + agent-behavior vars.
+# Gateway/Anthropic auth comes from env.sh, sourced in ExecStart below.
 EnvironmentFile=/home/sreerohi/disc/disc.env
-ExecStart=/usr/bin/python3 /home/sreerohi/disc/bot.py
+ExecStart=/bin/bash -c 'source /home/sreerohi/.config/claude-code/env.sh && exec /home/sreerohi/disc/.venv/bin/python /home/sreerohi/disc/bot.py'
 Restart=always
 RestartSec=5
 
